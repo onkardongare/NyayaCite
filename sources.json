@@ -1,0 +1,26 @@
+[
+  {
+    "act": "Consumer Protection Act, 2019",
+    "url": "https://consumeraffairs.gov.in/public/upload/files/CP%20Act%202019_1732700731.pdf",
+    "sha256": "0ae7f82ab5b77d50087cd4cd2dd2dbc12755c0bdb31371fdefd042b020d50756",
+    "section_count": 107,
+    "indexed_on": "2026-12-23",
+    "edition": "Gazette as enacted, 2019; commencement staggered"
+  },
+  {
+    "act": "Bharatiya Nyaya Sanhita, 2023",
+    "url": "https://www.mha.gov.in/files/documents/250883_english_01042024.pdf",
+    "sha256": "c9da896e7a16c481a46235789f74f545b7a9ed7f3a5c8049d0b1b9252c6731f4",
+    "section_count": 358,
+    "indexed_on": "2026-12-23",
+    "edition": "Gazette as enacted, 2023; 106(2) excluded from initial commencement"
+  },
+  {
+    "act": "Maharashtra Rent Control Act, 1999",
+    "url": "https://cdnbbsr.s3waas.gov.in/s36a4cbdaedcbda0fa8ddc7ea32073c475/uploads/2025/09/202509291118283885.pdf",
+    "sha256": "4a35b403f17c05788a6ed713b243de2a9414221a9fcff8fffaf30391bfd82a4f",
+    "section_count": 60,
+    "indexed_on": "2026-12-23",
+    "edition": "Government of Maharashtra reprint as on 7 March 2025"
+  }
+]

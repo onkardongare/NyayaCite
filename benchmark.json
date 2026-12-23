@@ -1,0 +1,24 @@
+{
+  "questions": 50,
+  "embedding": "LSA",
+  "dense_only": {
+    "recall_at_5": 0.72,
+    "mrr_at_5": 0.474,
+    "precision_at_5": 0.145,
+    "median_latency_seconds": 0.0042
+  },
+  "hybrid_rerank": {
+    "recall_at_5": 0.94,
+    "mrr_at_5": 0.7407,
+    "precision_at_5": 0.188,
+    "median_latency_seconds": 0.0098
+  },
+  "graph": {
+    "citation_section_recall": 0.78,
+    "evidence_rate": 0.92,
+    "median_latency_seconds": 0.0123
+  },
+  "ragas_faithfulness": null,
+  "ragas_context_precision": null,
+  "notes": "One reference section per question; other passages may also be relevant. Not independently annotated. No live search, LLM generation, or Ragas run."
+}
