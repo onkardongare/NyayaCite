@@ -1,5 +1,6 @@
 """Export and optionally judge actual graph outputs; no fabricated LLM scores."""
 import argparse
+import asyncio
 import json
 import math
 import os
@@ -30,33 +31,35 @@ def collect(corpus, cases, neural=False):
         }
 
 
-def judge(records, model):
+async def judge(records, model):
     # Local-only OpenAI-compatible Ollama endpoint. No user queries or external services.
     os.environ.setdefault("RAGAS_DO_NOT_TRACK", "true")
     import httpx
-    from openai import OpenAI
+    from openai import AsyncOpenAI
     from ragas.llms import llm_factory
     from ragas.metrics.collections import Faithfulness, ContextPrecision
-    client = OpenAI(api_key="ollama", base_url="http://127.0.0.1:11434/v1", timeout=120,
-                    http_client=httpx.Client(trust_env=False, timeout=120))
-    llm = llm_factory(model, client=client, temperature=0)
-    faithfulness, precision = Faithfulness(llm=llm), ContextPrecision(llm=llm)
-    for row in records:
-        scores = dict(faithfulness=None, context_precision=None, errors={})
-        kwargs = dict(user_input=row["user_input"], retrieved_contexts=row["retrieved_contexts"])
-        tasks = []
-        if row["retrieved_contexts"]:
-            tasks.append(("context_precision", precision, {**kwargs, "reference": row["reference"]}))
-        if row["synthesis"] and row["status"] == "evidence" and row["response"]:
-            tasks.append(("faithfulness", faithfulness, {**kwargs, "response": row["response"]}))
-        for name, metric, inputs in tasks:
-            try:
-                value = float(metric.score(**inputs).value)
-                if math.isfinite(value):
-                    scores[name] = value
-            except Exception as exc:
-                scores["errors"][name] = type(exc).__name__
-        row["ragas"] = scores
+    async with AsyncOpenAI(api_key="ollama", base_url="http://127.0.0.1:11434/v1", timeout=120,
+                           http_client=httpx.AsyncClient(trust_env=False, timeout=120)) as client:
+        llm = llm_factory(model, client=client, temperature=0)
+        faithfulness, precision = Faithfulness(llm=llm), ContextPrecision(llm=llm)
+        for row in records:
+            scores = dict(faithfulness=None, context_precision=None, errors={})
+            kwargs = dict(user_input=row["user_input"], retrieved_contexts=row["retrieved_contexts"])
+            tasks = []
+            if row["retrieved_contexts"]:
+                tasks.append(("context_precision", precision, {**kwargs, "reference": row["reference"]}))
+            if row["synthesis"] and row["status"] == "evidence" and row["response"]:
+                tasks.append(("faithfulness", faithfulness, {**kwargs, "response": row["response"]}))
+            for name, metric, inputs in tasks:
+                try:
+                    value = float((await metric.ascore(**inputs)).value)
+                    if math.isfinite(value) and 0 <= value <= 1:
+                        scores[name] = value
+                    else:
+                        scores["errors"][name] = "InvalidMetricRange"
+                except Exception as exc:
+                    scores["errors"][name] = type(exc).__name__
+            row["ragas"] = scores
 
 
 def summarize(records):
@@ -78,7 +81,7 @@ def main():
     corpus = json.loads((ROOT/"corpus.json").read_text())
     records = list(collect(corpus, CASES[:args.limit], args.neural))
     if args.judge_model:
-        judge(records, args.judge_model)
+        asyncio.run(judge(records, args.judge_model))
     result = {"judge_model": args.judge_model, "generation_model": os.getenv("OLLAMA_MODEL"), "summary": summarize(records), "records": records}
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2))
     print(json.dumps(result["summary"], indent=2))
