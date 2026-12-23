@@ -4,3 +4,4 @@ __pycache__/
 pdfs/
 corpus.json
 *.pyc
+ragas-results.json

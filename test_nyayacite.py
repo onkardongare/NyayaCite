@@ -88,6 +88,22 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(events[-1]["node"],"answer")
         self.assertEqual(events[-1]["answer"]["status"],"evidence")
 
+    def test_section_detail(self):
+        result=self.client.get("/sections/BNS/318")
+        self.assertEqual(result.status_code,200)
+        section=result.json()["section"]
+        self.assertEqual(section["id"],"BNS:318")
+        answer=self.run_graph("Explain Section 318 BNS")
+        citation=answer["citations"][0]
+        self.assertEqual(citation["section_id"],section["id"])
+        self.assertGreaterEqual(citation["page_end"],citation["page_start"])
+        self.assertEqual(self.client.get("/sections/BNS/999").status_code,404)
+
+    def test_historical_request(self):
+        result=self.run_graph("What did BNS section 318 say in 2023?")
+        self.assertEqual(result["status"],"needs_verification")
+        self.assertFalse(result["synthesis"])
+
     def test_invalid_input(self):
         self.assertEqual(self.client.post("/query",json={"question":""}).status_code,422)
 

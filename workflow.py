@@ -12,7 +12,13 @@ from retrieval import normalized
 DOMAINS=("indiacode.gov.in","indiacode.nic.in","mha.gov.in","consumeraffairs.gov.in",
          "maharashtra.gov.in","sci.gov.in","ecourts.gov.in","egazette.gov.in","ncrb.gov.in")
 CAUTION="Research prototype, not legal advice. Check latest amendments, commencement, jurisdiction and a qualified lawyer before relying on this material."
-FRESH=r"\b(latest|recent|current|amend(?:ed|ment)?|court ruling|judgment|judgement|today|202[6-9])\b"
+FRESH=r"\b(latest|recent|current|amend(?:ed|ment|ments)?|court ruling|judgment|judgement|today|202[6-9])\b"
+DATE_SPECIFIC = r"\b(?:as (?:of|on)|before|after|during|in|since|until)\s+(?:(?:\d{1,2}[-/. ]|[a-z]+\s+){0,3})?(?:19|20)\d{2}\b"
+
+
+def needs_freshness(question):
+    """Never infer applicable law for an explicitly dated event from a snapshot."""
+    return bool(re.search(FRESH, question, re.I) or re.search(DATE_SPECIFIC, question, re.I))
 
 
 class State(TypedDict, total=False):
@@ -29,8 +35,11 @@ class State(TypedDict, total=False):
 
 
 def official(url):
-    p=urlsplit(url)
-    return p.scheme=="https" and bool(p.hostname) and any(p.hostname==d or p.hostname.endswith("."+d) for d in DOMAINS)
+    try:
+        p=urlsplit(url)
+    except (ValueError, TypeError):
+        return False
+    return not p.username and not p.password and p.scheme=="https" and bool(p.hostname) and any(p.hostname==d or p.hostname.endswith("."+d) for d in DOMAINS)
 
 
 def web_search(question):
@@ -70,7 +79,7 @@ def cite(rows):
         citations.append({"claim": "Potentially relevant statutory excerpt; applicability unassessed.",
                           "chunk_id":row["id"],"section_number":row["section_number"],"act_name":row["act_name"],
                           "quote":quote,"url":row["url"]+"#page="+str(row["page_start"]),
-                          "edition":row["edition"],"effective_date":row["effective_date"]})
+                          "edition":row["edition"],"effective_date":row["effective_date"],"page_start":row.get("page_start"),"page_end":row.get("page_end"),"section_id":row["section_id"]})
     return citations
 
 
@@ -79,7 +88,7 @@ def validate_claims(claims, rows):
     for c in claims:
         r=by_id.get(c.get("chunk_id"))
         if (not r or c.get("section_number")!=r["section_number"] or c.get("act_name")!=r["act_name"]
-            or not c.get("quote") or normalized(c["quote"]) not in normalized(r["text"])):
+            or not isinstance(c.get("quote"), str) or not normalized(c["quote"]) or normalized(c["quote"]) not in normalized(r["text"])):
             return False
     return bool(claims)
 
@@ -94,9 +103,9 @@ def generate_claims(question, rows, model):
                  "Do not invent authorities, cite only supplied evidence, and abstain when insufficient.")
     prompt=instruction+"\nQuestion: "+question+"\nEvidence: "+json.dumps(evidence,ensure_ascii=False)
     try:
-        response=httpx.post("http://127.0.0.1:11434/api/generate",
-            json={"model":model,"prompt":prompt,"format":"json","stream":False,"options":{"temperature":0}},
-            timeout=90)
+        with httpx.Client(trust_env=False, timeout=90) as client:
+            response=client.post("http://127.0.0.1:11434/api/generate",
+                json={"model":model,"prompt":prompt,"format":"json","stream":False,"options":{"temperature":0}})
         response.raise_for_status()
         claims=json.loads(response.json()["response"])["claims"]
         if not isinstance(claims,list) or not 1<=len(claims)<=3 or not all(isinstance(c,dict) for c in claims):
@@ -107,7 +116,7 @@ def generate_claims(question, rows, model):
         by_id={r["id"]:r for r in rows}
         for c in claims:
             r=by_id[c["chunk_id"]]
-            c.update(url=r["url"]+"#page="+str(r["page_start"]),edition=r["edition"],effective_date=r["effective_date"])
+            c.update(url=r["url"]+"#page="+str(r["page_start"]),edition=r["edition"],effective_date=r["effective_date"],page_start=r.get("page_start"),page_end=r.get("page_end"),section_id=r["section_id"])
         return claims
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         return None
@@ -122,7 +131,7 @@ def create_graph(index, search_web=web_search):
         rows=index.grade(s["query"], s["hits"])
         act,sec=index.requested(s["query"])
         required=1 if act and sec else 2
-        is_fresh=bool(re.search(FRESH,s["question"],re.I))
+        is_fresh=needs_freshness(s["question"])
         route="web" if is_fresh else "answer" if len(rows)>=required else "retry" if s["attempts"]==0 else "web"
         return {"hits":rows,"route":route,"trace":s["trace"]+[f"grade: {len(rows)} relevant; {route}"]}
 
@@ -136,7 +145,7 @@ def create_graph(index, search_web=web_search):
     def answer(s):
         claims=cite(s["hits"])
         valid=validate_claims(claims,s["hits"])
-        stale=bool(re.search(FRESH,s["question"],re.I))
+        stale=needs_freshness(s["question"])
         # No definitive current-law answer from dated snapshots, even if a
         # search snippet is available. Refuse if evidence was graded insufficient.
         insufficient=s.get("route")=="web"

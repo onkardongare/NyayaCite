@@ -11,7 +11,7 @@ from retrieval import LegalIndex
 from workflow import create_graph
 
 ROOT=Path(__file__).resolve().parent
-app=FastAPI(title="NyayaCite",version="0.1.0")
+app=FastAPI(title="NyayaCite",version="0.2.0")
 
 
 @lru_cache(maxsize=1)
@@ -39,6 +39,17 @@ def health():
     corpus,index,_=services()
     return {"status":"ready","sections":len(corpus["sections"]),"chunks":len(index.docs),
             "neural":index.neural,"sources":corpus["sources"]}
+
+
+@app.get("/sections/{act_id}/{section_number}")
+def section_detail(act_id: str, section_number: int):
+    """Expose the complete indexed section to review a citation in context."""
+    corpus,_,_=services()
+    target=f"{act_id.upper()}:{section_number}"
+    section=next((s for s in corpus["sections"] if s["id"]==target), None)
+    if section is None:
+        raise HTTPException(404, "Section not present in indexed editions")
+    return {"section": section, "notice": "Indexed statutory snapshot; confirm against official law as in force."}
 
 
 def initial(q):

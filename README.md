@@ -109,6 +109,24 @@ Live Tavily, neural models, Ollama synthesis and Ragas scores were not run witho
 - `evaluate.py` / `benchmark.json`: labeled cases and reproducible measurements
 - `test_nyayacite.py`: pipeline and API regression tests
 
+## Citation review and historical questions
+
+Each citation contains the section ID and PDF page span. Expand **Read complete indexed section** in the UI, or call `GET /sections/BNS/318`, to inspect the section beyond the short quote. Page spans refer to the indexed section, not necessarily the precise position of the excerpt. Date-specific questions (for example, law in force before 2024) are routed to verification rather than treated as definitive from a snapshot. The full section remains subject to edition, parsing, commencement, and later amendment limitations.
+
+## Optional local Ragas evaluation
+
+```bash
+# Export real outputs and the gold-section reference text; no judge calls.
+python evaluate_ragas.py --limit 50
+# Optionally install the judge; run a configured local Ollama model first.
+pip install -r requirements-eval.txt
+OLLAMA_MODEL=llama3.2:3b python evaluate_ragas.py --limit 5 --judge-model llama3.2:3b
+```
+
+The export contains the graph's graded contexts, expected section text, actual generated claims (only when synthesis succeeded), and the status of each response. Context precision compares ordered graded contexts against the labeled section text, a proxy reference, not a lawyer-written answer. Faithfulness is evaluated only for actual synthesized responses. Empty context, abstentions, invalid claims and judge errors do not become zero or perfect scores; aggregate means include only scored rows and report their counts. No judge runs by default and no judge scores are published without a successful run. The judge endpoint is local Ollama; live search is disabled in evaluation. See the [Ragas metrics documentation](https://docs.ragas.io/en/latest/concepts/metrics/available_metrics/context_precision/) for metric interpretation.
+
+Offline CI runs safeguard tests on Python 3.11 and 3.12 without external PDFs or model weights. After corpus extraction run `python -m unittest -v test_nyayacite test_safeguards` for the full suite.
+
 ## Interview discussion
 
 Discuss why exact section filters matter, how sparse vs dense ranking differs, why RRF combines ranks rather than scores, how the retry bound prevents runaway loops, and why exact quotes are necessary but not sufficient to establish faithfulness. Explain the limits of training-free LSA and why a neural cross-encoder may help. Run the benchmark, inspect failed questions and improve the dataset rather than claiming 100% legal accuracy.
@@ -116,6 +134,6 @@ Discuss why exact section filters matter, how sparse vs dense ranking differs, w
 ### Next engineering milestones
 
 1. Verify PDF section spans and provisions against the consolidated India Code editions; add dated amendment and commencement records.
-2. Independently label multi-section, jurisdiction-specific and out-of-scope questions; add Ragas judge evaluation with a documented local model/seed.
+2. Independently label multi-section, jurisdiction-specific and out-of-scope questions; run Ragas judge evaluation with independently annotated references and a documented local model/seed.
 3. Index primary court judgments with case identifiers, jurisdiction, date, paragraph locations and later treatment; do not infer precedential effect from search excerpts.
 4. Benchmark BGE model profile and compare ablative configurations; add persistent Qdrant and authentication for production.
